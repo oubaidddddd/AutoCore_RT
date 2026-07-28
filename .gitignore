@@ -1,0 +1,7 @@
+# Dependances vendor recuperees via freertos-ecu-core/get_dependencies.sh
+freertos-ecu-core/FreeRTOS-Kernel/
+freertos-ecu-core/Unity/
+
+# Artefacts de build
+freertos-ecu-core/build/
+freertos-ecu-core/build-qemu/
