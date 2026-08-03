@@ -5,7 +5,7 @@
 /*
  * Taille maximale du tableau passé à uxTaskGetSystemState(). Doit couvrir
  * toutes les tâches du système (Idle, tâche timer FreeRTOS, Engine,
- * Battery, CanStub, Supervisor = 6 aujourd'hui) avec une marge. Le
+ * Battery, CanDriver, Supervisor = 6 aujourd'hui) avec une marge. Le
  * tableau est statique : uxTaskGetSystemState() est appelée directement
  * plutôt que vTaskGetRunTimeStatistics(), qui alloue dynamiquement à
  * chaque appel — inacceptable après l'initialisation (contrainte P1).
@@ -77,7 +77,7 @@ static void vSupervisorTask( void * pvParameters )
 
         vPrintStackUsage( "EngineTask",  pxWatch->xEngineTask );
         vPrintStackUsage( "BatteryTask", pxWatch->xBatteryTask );
-        vPrintStackUsage( "CanStubTask", pxWatch->xCanStubTask );
+        vPrintStackUsage( "CanDriver",   pxWatch->xCanDriverTask );
 
         printf( "  Messages perdus : engine=%lu battery=%lu\n",
                 (unsigned long) TelemetryStats_GetEngineDropped(),

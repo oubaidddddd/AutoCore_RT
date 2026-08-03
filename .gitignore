@@ -5,3 +5,8 @@ freertos-ecu-core/Unity/
 # Artefacts de build
 freertos-ecu-core/build/
 freertos-ecu-core/build-qemu/
+can-driver/build/
+
+# Cache pytest
+**/.pytest_cache/
+**/__pycache__/

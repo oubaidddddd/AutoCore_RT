@@ -9,10 +9,10 @@ future trame CAN (voir P2).
 
 ```
 EngineTask (100 ms, prio 2)  ---\
-                                  >---> xTelemetryQueue ---> CanStubTask (prio 1) ---> stdout
+                                  >---> xTelemetryQueue ---> CanDriverTask (prio 1) ---> SocketCAN (vcan0) + stdout
 BatteryTask (100 ms, prio 2) ---/
 
-SupervisorTask (1000 ms, prio 3) ---> surveille Engine/Battery/CanStub (marge de pile,
+SupervisorTask (1000 ms, prio 3) ---> surveille Engine/Battery/CanDriver (marge de pile,
                                        charge CPU, messages perdus) ---> stdout
 ```
 
@@ -21,12 +21,18 @@ SupervisorTask (1000 ms, prio 3) ---> surveille Engine/Battery/CanStub (marge de
 - **xTelemetryQueue** : file FreeRTOS unique transportant des messages
   tagués (`TelemetryMsg_t`), correspondant aux identifiants CAN `0x100`
   (moteur) et `0x200` (batterie) définis dans le cahier des charges.
-- **CanStubTask** : bouchon de sortie qui affiche les messages sous forme
-  de trames CAN lisibles. Cette tâche sera remplacée par le vrai driver
-  CAN développé dans **P2** — l'API de la file ne change pas.
+- **CanDriverTask** (P2) : consomme la file et émet une vraie trame
+  SocketCAN par message (`can_driver_task_posix.c`, sur l'interface
+  virtuelle `vcan0` ou celle définie par `CAN_DRIVER_IFACE`), en plus
+  d'un log console. Le format des octets est défini dans
+  `can_frame_codec.h`, partagé avec le récepteur Linux de
+  `can-driver/`. Sur le port QEMU, faute de contrôleur CAN modélisé sur
+  `mps2-an385`, `can_driver_task_qemu_stub.c` conserve le log console
+  seul (comportement de l'ancien `CanStubTask` de P1). Voir
+  `../can-driver/README.md` pour la validation de bout en bout.
 - **SupervisorTask** : tâche de supervision (watchdog logiciel). Toutes
   les secondes, affiche la marge de pile restante d'Engine/Battery/
-  CanStub (`uxTaskGetStackHighWaterMark`), la charge CPU par tâche
+  CanDriver (`uxTaskGetStackHighWaterMark`), la charge CPU par tâche
   (`uxTaskGetSystemState`, appelée directement pour éviter tout malloc
   en cours de fonctionnement) et le nombre de messages perdus faute de
   place dans `xTelemetryQueue` (compteurs dans `telemetry_stats.c`).
@@ -39,16 +45,18 @@ SupervisorTask (1000 ms, prio 3) ---> surveille Engine/Battery/CanStub (marge de
   `times()` (résolution ~10 ms, compteur processus) — les pourcentages
   CPU affichés peuvent légèrement dépasser 100 % cumulés ; c'est un
   artefact de précision du port hôte, pas un défaut applicatif.
-- **sensor_sim** / **telemetry_stats** : bibliothèques pures (aucune
-  dépendance FreeRTOS) testées indépendamment du firmware (voir `test/`).
+- **sensor_sim** / **telemetry_stats** / **can_frame_codec** :
+  bibliothèques pures (aucune dépendance FreeRTOS) testées indépendamment
+  du firmware (voir `test/`).
 
 ## Portage matériel
 
-Deux ports sont disponibles, tous deux compilant **exactement les mêmes
-fichiers applicatifs** (`src/engine_task.c`, `src/battery_task.c`,
-`src/can_stub_task.c`, `src/supervisor_task.c`, `src/sensor_sim.c`,
-`src/telemetry_stats.c`) — seuls la configuration FreeRTOS et le
-démarrage bas niveau changent :
+Deux ports sont disponibles, compilant **les mêmes fichiers applicatifs**
+(`src/engine_task.c`, `src/battery_task.c`, `src/supervisor_task.c`,
+`src/sensor_sim.c`, `src/telemetry_stats.c`, `src/can_frame_codec.c`) —
+seuls la configuration FreeRTOS, le démarrage bas niveau, et
+l'implémentation de `CanDriverTask` (SocketCAN réel vs. log console,
+faute de contrôleur CAN sur la carte QEMU) changent :
 
 | | Port POSIX (`build/`) | Port QEMU ARM (`build-qemu/`) |
 |---|---|---|
@@ -79,9 +87,9 @@ pile ni perte de message.
 Pour aller plus loin vers une vraie carte (STM32 Nucleo) : remplacer
 `qemu/FreeRTOSConfig.h`, `qemu/mps2_an385.ld` et `qemu/startup_mps2.c`
 par les équivalents du microcontrôleur ciblé (carte mémoire, table de
-vecteurs, horloge réelle) ; remplacer aussi `CanStubTask` par le vrai
-driver CAN (P2), qui écrira sur une interface CAN matérielle plutôt que
-sur la console.
+vecteurs, horloge réelle) ; remplacer `can_driver_task_qemu_stub.c` par
+une implémentation écrivant dans les registres d'un vrai contrôleur CAN
+(ex. bxCAN), en réutilisant `can_frame_codec.h` sans modification.
 
 *Limite connue* : `configGENERATE_RUN_TIME_STATS` est désactivé sur ce
 port (contrairement au port POSIX) — le port ARM_CM3 n'a pas de compteur
@@ -114,9 +122,23 @@ ctest --output-on-failure   # exécute les tests unitaires Unity
 compteurs de messages perdus démarrent à zéro et que chacun n'incrémente
 que son propre compteur (pas de contamination croisée engine/battery).
 
+`test/test_can_frame_codec.c` valide, indépendamment de FreeRTOS, le
+round-trip encodage/décodage des trames CAN (voir `can_frame_codec.h`),
+les valeurs limites (température négative, rpm hors bornes) et le rejet
+des trames trop courtes. Ce même fichier est réutilisé par
+`can-driver/test/` (voir P2).
+
+Validation de bout en bout du driver CAN (émission réelle sur `vcan0`,
+capture et vérification indépendante via python-can) : voir
+[`../can-driver/README.md`](../can-driver/README.md).
+
 ## Prochaines étapes
 
-- **P2** : remplacer `CanStubTask` par un vrai driver CAN (SocketCAN /
-  `vcan0` côté Linux, driver bxCAN côté cible).
-- Portage optionnel vers une carte STM32 Nucleo réelle (le port QEMU
-  `mps2-an385` ci-dessus est déjà fonctionnel).
+- **P2 terminé** : `CanDriverTask` émet de vraies trames SocketCAN sur
+  `vcan0` (port POSIX) ; voir `can-driver/` pour le récepteur Linux et la
+  validation de bout en bout.
+- **P3** : remplacer `can-driver/src/can_receiver.c` par la véritable RTE
+  (API read/write générique, Data Manager thread-safe).
+- Portage optionnel vers une carte STM32 Nucleo réelle avec un vrai
+  contrôleur CAN (bxCAN) — le port QEMU `mps2-an385` ci-dessus est déjà
+  fonctionnel pour la logique applicative.
