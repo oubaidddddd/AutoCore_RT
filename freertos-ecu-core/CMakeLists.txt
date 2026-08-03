@@ -45,21 +45,28 @@ add_library(telemetry_stats STATIC
 )
 target_include_directories(telemetry_stats PUBLIC include)
 
+add_library(can_frame_codec STATIC
+  src/can_frame_codec.c
+)
+target_include_directories(can_frame_codec PUBLIC include)
+
 if(CMAKE_CROSSCOMPILING)
   # -------------------------------------------------------------------------
-  # Application AutoCore RT P1 — cible QEMU mps2-an385 (ARM Cortex-M3)
+  # Application AutoCore RT P1/P2 — cible QEMU mps2-an385 (ARM Cortex-M3)
+  # Pas de controleur CAN modelise sur cette carte : can_driver_task se
+  # limite au log console (voir can_driver_task_qemu_stub.c).
   # -------------------------------------------------------------------------
   add_executable(autocore_p1_qemu
     src/main.c
     src/engine_task.c
     src/battery_task.c
-    src/can_stub_task.c
+    src/can_driver_task_qemu_stub.c
     src/supervisor_task.c
     qemu/startup_mps2.c
     qemu/syscalls_semihosting.c
   )
   target_include_directories(autocore_p1_qemu PRIVATE qemu include)
-  target_link_libraries(autocore_p1_qemu PRIVATE freertos_kernel sensor_sim telemetry_stats)
+  target_link_libraries(autocore_p1_qemu PRIVATE freertos_kernel sensor_sim telemetry_stats can_frame_codec)
   target_link_options(autocore_p1_qemu PRIVATE
     -T${CMAKE_SOURCE_DIR}/qemu/mps2_an385.ld
     -Wl,-Map=${CMAKE_BINARY_DIR}/autocore_p1_qemu.map
@@ -73,17 +80,19 @@ if(CMAKE_CROSSCOMPILING)
   # `ctest` reste disponible dans le dossier de build POSIX (build/).
 else()
   # -------------------------------------------------------------------------
-  # Application AutoCore RT P1 (firmware simule, port POSIX)
+  # Application AutoCore RT P1/P2 (firmware simule, port POSIX)
+  # can_driver_task_posix.c emet de vraies trames SocketCAN sur vcan0 (ou
+  # l'interface CAN_DRIVER_IFACE), voir can-driver/README.md.
   # -------------------------------------------------------------------------
   add_executable(autocore_p1
     src/main.c
     src/engine_task.c
     src/battery_task.c
-    src/can_stub_task.c
+    src/can_driver_task_posix.c
     src/supervisor_task.c
   )
   target_include_directories(autocore_p1 PRIVATE include)
-  target_link_libraries(autocore_p1 PRIVATE freertos_kernel sensor_sim telemetry_stats pthread)
+  target_link_libraries(autocore_p1 PRIVATE freertos_kernel sensor_sim telemetry_stats can_frame_codec pthread)
 
   # ---------------------------------------------------------------------------
   # Tests unitaires (Unity) — ne dependent que de sensor_sim, pas de FreeRTOS

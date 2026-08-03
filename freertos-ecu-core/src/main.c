@@ -1,9 +1,9 @@
 /*
- * AutoCore RT — P1 FreeRTOS ECU Core
+ * AutoCore RT — P1/P2 FreeRTOS ECU Core + Driver CAN
  *
  * Point d'entrée du firmware simulé (port POSIX). Crée la file de
- * télémétrie partagée, démarre les tâches Engine, Battery et le bouchon
- * de sortie CAN, puis lance l'ordonnanceur FreeRTOS.
+ * télémétrie partagée, démarre les tâches Engine, Battery et le driver
+ * CAN, puis lance l'ordonnanceur FreeRTOS.
  */
 
 #include <stdio.h>
@@ -16,7 +16,7 @@
 #include "ecu_types.h"
 #include "engine_task.h"
 #include "battery_task.h"
-#include "can_stub_task.h"
+#include "can_driver_task.h"
 #include "supervisor_task.h"
 
 #define TELEMETRY_QUEUE_LENGTH    20
@@ -50,8 +50,8 @@ int main( void )
 {
     SupervisorWatchList_t xWatchList = { NULL, NULL, NULL };
 
-    printf( "AutoCore RT - P1 FreeRTOS ECU Core (simulateur POSIX)\n" );
-    printf( "Taches : EngineTask, BatteryTask -> file telemetrie -> CanStubTask\n" );
+    printf( "AutoCore RT - P1/P2 FreeRTOS ECU Core (simulateur POSIX)\n" );
+    printf( "Taches : EngineTask, BatteryTask -> file telemetrie -> CanDriverTask\n" );
     printf( "         + SupervisorTask (watchdog / stats runtime)\n\n" );
 
     xTelemetryQueue = xQueueCreate( TELEMETRY_QUEUE_LENGTH, sizeof( TelemetryMsg_t ) );
@@ -73,9 +73,9 @@ int main( void )
         return EXIT_FAILURE;
     }
 
-    if( CanStubTask_Create( xTelemetryQueue, &xWatchList.xCanStubTask ) != pdPASS )
+    if( CanDriverTask_Create( xTelemetryQueue, &xWatchList.xCanDriverTask ) != pdPASS )
     {
-        fprintf( stderr, "Echec de creation de CanStubTask\n" );
+        fprintf( stderr, "Echec de creation de CanDriverTask\n" );
         return EXIT_FAILURE;
     }
 
